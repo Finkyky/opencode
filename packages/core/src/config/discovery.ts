@@ -12,6 +12,12 @@ import { ConfigHost } from "#config-host"
 
 export const names = ["opencode.json", "opencode.jsonc"]
 
+/**
+ * The global config dir also reads the v1 filename, at the lowest precedence of the three. v1 wrote `config.json` and
+ * v2 does not, so an upgrade would otherwise silently drop every custom provider in it (#70569).
+ */
+export const legacyGlobalNames = ["config.json"]
+
 /** Eligible sources in priority order, including paths that may appear later. */
 export interface Sources {
   readonly system?: { readonly path: AbsolutePath; readonly present: boolean }
@@ -45,7 +51,10 @@ export function preferencePaths(user: string) {
   const machine = AbsolutePath.make("/Library/Managed Preferences/ai.opencode.managed.plist")
   // Anything but one path segment could point the per-user plist outside Managed Preferences.
   if (!user || user === "." || user === ".." || /[/\0]/.test(user)) return [machine]
-  return [AbsolutePath.make(path.posix.join("/Library/Managed Preferences", user, "ai.opencode.managed.plist")), machine]
+  return [
+    AbsolutePath.make(path.posix.join("/Library/Managed Preferences", user, "ai.opencode.managed.plist")),
+    machine,
+  ]
 }
 
 // Keys macOS and MDM profiles inject into managed preferences that are not OpenCode config.

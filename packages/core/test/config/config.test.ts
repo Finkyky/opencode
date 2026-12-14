@@ -2259,6 +2259,36 @@ describe("Config", () => {
     ),
   )
 
+  it.live("reads the v1 global config.json at the lowest precedence of the global files", () =>
+    Effect.acquireDisposable(Effect.promise(() => tmpdir())).pipe(
+      Effect.flatMap((tmp) => {
+        const global = path.join(tmp.path, "global")
+        const directory = path.join(tmp.path, "repo")
+        return Effect.gen(function* () {
+          yield* Effect.promise(async () => {
+            await fs.mkdir(global, { recursive: true })
+            await fs.mkdir(directory, { recursive: true })
+            await Promise.all([
+              // v1 wrote this name; v2 does not, so an upgrade would otherwise drop its providers silently.
+              fs.writeFile(path.join(global, "config.json"), JSON.stringify({ $schema: "legacy" })),
+              fs.writeFile(path.join(global, "opencode.json"), JSON.stringify({ $schema: "global" })),
+            ])
+          })
+
+          return yield* Effect.gen(function* () {
+            const config = yield* Config.Service
+            const documents = (yield* config.entries()).filter(
+              (entry): entry is Extract<typeof entry, { type: "document" }> =>
+                entry.type === "document" && entry.path !== undefined && inFixture(tmp.path, entry.path),
+            )
+            // Lowest precedence: opencode.json wins the scalar, and the legacy file still loads.
+            expect(documents.map((document) => document.info.$schema)).toEqual(["legacy", "global"])
+          }).pipe(Effect.provide(testLayer(directory, global)))
+        })
+      }),
+    ),
+  )
+
   it.effect("polls wellknown config every 10 minutes only while sources exist", () =>
     withTempDir((tmp) =>
       Effect.gen(function* () {

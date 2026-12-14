@@ -322,9 +322,13 @@ export const layer = (options?: Options) =>
         return info ? [new Document({ type: "document", info })] : []
       })
 
-      const loadDirectory = Effect.fnUntraced(function* (directory: AbsolutePath, references: Set<string>) {
+      const loadDirectory = Effect.fnUntraced(function* (
+        directory: AbsolutePath,
+        references: Set<string>,
+        extra: readonly string[] = [],
+      ) {
         return [
-          ...(yield* Effect.forEach(ConfigDiscovery.names, (file) =>
+          ...(yield* Effect.forEach([...extra, ...ConfigDiscovery.names], (file) =>
             loadFile(path.join(directory, file), references),
           ).pipe(Effect.map((configs) => configs.filter((config): config is Document => config !== undefined)))),
           new Directory({ type: "directory", path: directory }),
@@ -390,7 +394,7 @@ export const layer = (options?: Options) =>
         // their settings, and since policies evaluate earliest-loaded first, only managed policies outrank theirs.
         // Global entries sit below explicit and direct files; project directories rank above them.
         const globalSupplementary = sources.global
-          ? yield* loadDirectory(sources.global, references).pipe(Effect.orDie)
+          ? yield* loadDirectory(sources.global, references, ConfigDiscovery.legacyGlobalNames).pipe(Effect.orDie)
           : []
         const projectSupplementary = yield* Effect.forEach(
           sources.project.filter((root) => root.present),
@@ -681,7 +685,8 @@ function applyAgentModelPatch(text: string, id: string, model: string | null) {
           : withoutModel
       return pruneEmptyObjectPath(withoutVariant, [root, id])
     }, text)
-    if (id === "title" && typeof parsed.small_model === "string") return editConfigJson(cleared, ["agents", "title"], {})
+    if (id === "title" && typeof parsed.small_model === "string")
+      return editConfigJson(cleared, ["agents", "title"], {})
     return cleared
   }
 
